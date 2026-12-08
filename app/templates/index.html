@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%A1%3C/text%3E%3C/svg%3E">
 <title>单 AP DFS 换频演练台</title>
 <style>
   :root {
@@ -72,6 +73,45 @@
   .legend { font-size: 12px; color: var(--muted); margin-top: 10px; }
   .legend code { color: var(--accent); }
   .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  /* ---- 终端跟频演练 ---- */
+  .term-form { border-top: 1px dashed var(--line); margin-top: 16px; padding-top: 14px; }
+  .preset-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .preset-row button { padding: 7px 10px; font-size: 12.5px; font-weight: 600; }
+  .term-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .end-banner { border-radius: 10px; padding: 12px 14px; font-size: 13.5px; margin-bottom: 14px; display: none; }
+  .end-banner.bad { display: block; background: rgba(248,113,113,.12); border: 1px solid var(--danger); color: #fecaca; }
+  .end-banner.good { display: block; background: rgba(52,211,153,.1); border: 1px solid var(--ok); color: #a7f3d0; }
+  .tl { margin: 6px 0 18px; overflow-x: auto; padding-bottom: 4px; }
+  .tl-grid { display: grid; grid-template-columns: 46px repeat(24, minmax(22px, 1fr)); gap: 3px; min-width: 760px; }
+  .tl-label { font-size: 12px; color: var(--muted); align-self: center; }
+  .tl-ruler span { font-size: 9.5px; color: var(--muted); text-align: center; line-height: 1; padding-top: 2px; }
+  .tl-cell { height: 27px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 800; position: relative; border: 1px solid transparent; user-select: none; }
+  .tl-cell.ch0 { background: rgba(56,189,248,.20); color: #7dd3fc; border-color: rgba(56,189,248,.45); }
+  .tl-cell.ch1 { background: rgba(167,139,250,.20); color: #c4b5fd; border-color: rgba(167,139,250,.45); }
+  .tl-cell.ch2 { background: rgba(251,191,36,.20); color: #fcd34d; border-color: rgba(251,191,36,.45); }
+  .tl-cell.sw { background: var(--panel2); color: var(--warn); border-style: dashed; border-color: var(--warn); }
+  .tl-cell.sim-miss { box-shadow: inset 0 0 0 2px var(--danger); }
+  .tl-cell.recovered { box-shadow: 0 0 0 2px var(--ok); }
+  .tl-cell.cur { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 3; }
+  .tl-cell.past { opacity: .55; }
+  .tl-cell .mk { position: absolute; top: -7px; right: -4px; font-size: 8.5px; font-style: normal;
+    background: var(--panel); border-radius: 999px; padding: 0 3px; line-height: 13px; border: 1px solid var(--line); }
+  .tl-cell .mk.csa { color: var(--accent); border-color: var(--accent); }
+  .tl-cell .mk.ok { color: var(--ok); border-color: var(--ok); }
+  .tl-cell .mk.no { color: var(--danger); border-color: var(--danger); }
+  .pill.csa-ok { background: rgba(52,211,153,.18); color: var(--ok); }
+  .pill.csa-miss { background: rgba(248,113,113,.2); color: var(--danger); }
+  .pill.csa-wrong { background: rgba(251,191,36,.18); color: var(--warn); }
+  .pill.scan { background: rgba(167,139,250,.18); color: var(--purple); }
+  .pill.lock { background: rgba(56,189,248,.16); color: var(--accent); }
+  td.term-event { text-align: left; white-space: normal; min-width: 260px; color: var(--muted); }
+  tr.term-current { background: rgba(56,189,248,.12); }
+  tr.term-past { opacity: .55; }
+  .term-errors { background: rgba(248,113,113,.12); border: 1px solid var(--danger); color: #fecaca;
+    border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-bottom: 12px; display: none; }
+  .csa-chip { font-size: 11px; color: var(--accent); }
 </style>
 </head>
 <body>
@@ -101,6 +141,33 @@
     <h2 style="margin-top:18px;">遇雷达拍次（1–{{ total_beats }}，逗号分隔）</h2>
     <div id="radarInputs"></div>
     <div class="hint">例：<code>6, 14</code> 表示该信道在第 6、14 拍遇雷达；留空表示全程无雷达。</div>
+
+    <div class="term-form">
+      <h2>📱 终端跟频演练（叠加上方 AP 安排）</h2>
+      <label>模拟漏听拍次（1–{{ total_beats }}，逗号分隔）</label>
+      <input type="text" id="termMisses" value="{{ term_default.miss_beats | join(', ') }}"
+             placeholder="例如 3 表示第 3 拍终端听不到 AP 信标/CSA">
+      <div class="hint">这些拍终端即使与 AP 同频也收不到任何信标；填通告所在拍可演练“通告漏听”。</div>
+
+      <label>启动扫频的连续漏收拍数（阈值 N）</label>
+      <input type="number" id="termThreshold" min="1" max="{{ total_beats }}" value="{{ term_default.scan_threshold }}">
+
+      <label>被动扫频换道方式</label>
+      <select id="termScanMode" style="width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;">
+        <option value="per_beat" {% if term_default.scan_mode == 'per_beat' %}selected{% endif %}>每拍换一条（①→②→③ 轮询）</option>
+        <option value="per_two" {% if term_default.scan_mode == 'per_two' %}selected{% endif %}>每条连听两拍再换（①①→②②→③③）</option>
+      </select>
+
+      <div class="preset-row">
+        <button type="button" id="presetCsaMiss" class="secondary">🎯 试跑：通告漏听</button>
+        <button type="button" id="presetRadar" class="secondary">📡 试跑：雷达换频</button>
+        <button type="button" id="presetCsaOk" class="secondary">✅ 试跑：CSA 正常跟频</button>
+      </div>
+      <div class="btn-row">
+        <button id="termRunBtn">📱 运行终端跟频演练</button>
+      </div>
+      <div class="hint">终端从 AP 起始信道收听；AP 主动换频前一拍发带目标信道与切换拍的 CSA，雷达强制换频不预告。</div>
+    </div>
 
     <div class="btn-row">
       <button id="runBtn">▶ 生成并回放安排</button>
@@ -157,12 +224,55 @@
   </section>
 </div>
 
+<!-- 终端跟频演练结果（全宽） -->
+<section class="panel" id="termPanel" style="margin:0 28px 24px;" hidden>
+  <h2>📱 扫码终端跟频演练 <span style="font-size:12px;color:var(--muted);font-weight:400;">沿用上方已生成的 AP 安排逐拍推演</span></h2>
+
+  <div class="term-errors" id="termErrors"><b>终端演练参数有误：</b><ul id="termErrorList" style="margin:6px 0 0 18px;padding:0;"></ul></div>
+
+  <div class="term-cards" id="termCards">
+    <div class="stat"><div class="k">最长漏收</div><div class="v" id="tLongest">–</div></div>
+    <div class="stat"><div class="k">恢复听到信标拍次</div><div class="v" id="tRecovery" style="font-size:18px;">–</div></div>
+    <div class="stat"><div class="k">CSA 通告（发/收/漏）</div><div class="v" id="tCsa" style="font-size:18px;">–</div></div>
+    <div class="stat"><div class="k">被动扫频轮次</div><div class="v" id="tScanEp">–</div></div>
+    <div class="stat"><div class="k">末拍状态</div><div class="v" id="tEnd" style="font-size:16px;">–</div></div>
+  </div>
+
+  <div class="end-banner" id="termEndBanner"></div>
+
+  <div class="tl" id="termTimeline"></div>
+
+  <div class="table-wrap" style="max-height:520px;">
+    <table>
+      <thead>
+        <tr>
+          <th>拍</th><th>AP 端信道 / 动作</th><th>CSA 通告</th>
+          <th>终端信道</th><th>终端状态</th><th>通告接收</th><th>听到信标</th>
+          <th>连续漏收<br>统计/触发</th><th class="term-event">逐拍事件</th>
+        </tr>
+      </thead>
+      <tbody id="termTbody"></tbody>
+    </table>
+  </div>
+  <div class="legend">
+    口径：AP 驻留拍发信标、换频拍静默；主动换频前一拍（须为驻留拍）的信标携带含目标信道与切换拍的 CSA，
+    雷达迫使换频不预告；终端仅在同频实际听到 CSA 才按时跟频，跟频拍计入漏收但扫频触发计数自下一拍重计；
+    连续漏收达阈值后下一拍起每拍只听一条，按 ①→②→③ 轮询（每条两拍模式则 ①①→②②→③③），轮遍三条才重复；
+    扫频听到信标即停止并留在该信道。时间轴色块：<span style="color:#7dd3fc">①信道</span> /
+    <span style="color:#c4b5fd">②信道</span> / <span style="color:#fcd34d">③信道</span> / 虚线块为 AP 换频拍；
+    红框=模拟漏听，绿框=恢复拍，蓝框=回放当前拍。
+  </div>
+</section>
+
 <script>
 const TOTAL = {{ total_beats }};
 const DEFAULTS = {{ default | tojson }};
+const TERM_DEFAULTS = {{ term_default | tojson }};
+const CIRCLES = ['①', '②', '③'];
 let steps = [];
 let cursor = 0;       // 当前回放拍（0 基）
 let timer = null;
+let termData = null;  // /api/terminal 返回的 terminal 对象
 
 function buildForm(cfg) {
   document.getElementById('ppb').value = cfg.packets_per_beat;
@@ -265,6 +375,16 @@ function highlight() {
   if (row) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   document.getElementById('scrub').value = cursor + 1;
   document.getElementById('beatLabel').textContent = `第 ${cursor + 1} / ${TOTAL} 拍`;
+  // 同步终端演练表与时间轴
+  document.querySelectorAll('#termTbody tr').forEach((tr, i) => {
+    tr.classList.toggle('term-current', i === cursor);
+    tr.classList.toggle('term-past', i < cursor);
+  });
+  document.querySelectorAll('.tl-cell[data-beat]').forEach(cell => {
+    const b = parseInt(cell.dataset.beat, 10) - 1;
+    cell.classList.toggle('cur', b === cursor);
+    cell.classList.toggle('past', b < cursor);
+  });
 }
 
 function stopTimer() {
@@ -316,6 +436,8 @@ function showResult(result, payload) {
     document.getElementById('reasonList').innerHTML =
       result.reasons.map(r => `<li>${r}</li>`).join('');
     steps = [];
+    document.getElementById('termPanel').hidden = true;
+    termData = null;
     return;
   }
   document.getElementById('reasonList').innerHTML = '';
@@ -329,17 +451,247 @@ function showResult(result, payload) {
   cursor = 0;
   renderTable();
   startTimer();
+  // AP 安排生成后，自动用当前终端参数叠加跟频演练
+  runTerminal();
 }
 
 document.getElementById('runBtn').addEventListener('click', run);
-document.getElementById('resetBtn').addEventListener('click', () => { buildForm(DEFAULTS); clearErrors(); });
+document.getElementById('resetBtn').addEventListener('click', () => {
+  buildForm(DEFAULTS); clearErrors();
+  document.getElementById('termMisses').value = (TERM_DEFAULTS.miss_beats || []).join(', ');
+  document.getElementById('termThreshold').value = TERM_DEFAULTS.scan_threshold;
+  document.getElementById('termScanMode').value = TERM_DEFAULTS.scan_mode;
+});
 document.getElementById('playBtn').addEventListener('click', () => timer ? stopTimer() : startTimer());
 document.getElementById('nextBtn').addEventListener('click', () => { stopTimer(); cursor = Math.min(TOTAL - 1, cursor + 1); highlight(); });
 document.getElementById('prevBtn').addEventListener('click', () => { stopTimer(); cursor = Math.max(0, cursor - 1); highlight(); });
 document.getElementById('scrub').addEventListener('input', e => { stopTimer(); cursor = parseInt(e.target.value, 10) - 1; highlight(); });
 document.getElementById('speed').addEventListener('change', () => { if (timer) startTimer(); });
 
+// --------------------------------------------------------------------------- //
+// 终端跟频演练
+// --------------------------------------------------------------------------- //
+function parseBeatText(text) {
+  return String(text || '').replace(/，/g, ',').replace(/、/g, ',').replace(/;/g, ',')
+    .split(',').map(s => s.trim()).filter(Boolean).map(s => parseInt(s, 10))
+    .filter(n => !Number.isNaN(n));
+}
+
+function collectTerminalParams() {
+  const misses = parseBeatText(document.getElementById('termMisses').value);
+  const threshold = parseInt(document.getElementById('termThreshold').value, 10);
+  const mode = document.getElementById('termScanMode').value;
+  return { miss_beats: misses, scan_threshold: threshold, scan_mode: mode };
+}
+
+function showTermErrors(errs) {
+  const box = document.getElementById('termErrors');
+  document.getElementById('termErrorList').innerHTML = errs.map(e => `<li>${e}</li>`).join('');
+  box.style.display = 'block';
+}
+function clearTermErrors() { document.getElementById('termErrors').style.display = 'none'; }
+
+async function runTerminal() {
+  clearTermErrors();
+  let termParams;
+  try { termParams = collectTerminalParams(); }
+  catch (e) { showTermErrors(['终端参数不合法']); return; }
+  if (!Number.isInteger(termParams.scan_threshold) || termParams.scan_threshold < 1 || termParams.scan_threshold > TOTAL) {
+    showTermErrors([`启动扫频的连续漏收拍数必须是 1..${TOTAL} 的整数`]);
+    return;
+  }
+  if (termParams.miss_beats.some(n => n < 1 || n > TOTAL)) {
+    showTermErrors([`模拟漏听拍次必须在 1..${TOTAL} 范围内`]);
+    return;
+  }
+  const btn = document.getElementById('termRunBtn');
+  btn.disabled = true;
+  try {
+    const payload = collectPayload();
+    payload.terminal = termParams;
+    const resp = await fetch('/api/terminal', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.ok) {
+      showTermErrors(data.errors || ['终端演练请求失败']);
+      return;
+    }
+    termData = data.terminal;
+    renderTerminal(termData);
+  } catch (e) {
+    showTermErrors(['网络错误：' + e.message]);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function csaStatusPill(r) {
+  if (r.csa_status === 'none') return '—';
+  if (r.csa_status === 'received') return '<span class="pill csa-ok">✅ 已收到</span>';
+  if (r.csa_status === 'missed_sim') return '<span class="pill csa-miss">❌ 漏听（模拟）</span>';
+  return '<span class="pill csa-wrong">⚠ 不在同频</span>';
+}
+
+function apCellHtml(r) {
+  const sw = r.ap_action === 'SWITCH';
+  let html = `<div style="font-weight:700;">${r.ap_channel_text}</div>`;
+  html += sw ? '<span class="pill sw">换频静默</span>' : '<span class="pill tx">驻留发信标</span>';
+  if (r.csa) {
+    html += `<div class="csa-chip" style="margin-top:3px;">✉ CSA→信道${CIRCLES[r.csa.target]}·第${r.csa.switch_beat}拍切</div>`;
+  }
+  return html;
+}
+
+function renderTermTable(d) {
+  const tb = document.getElementById('termTbody');
+  tb.innerHTML = d.rows.map((r, i) => {
+    const modePill = r.terminal_mode === 'scan'
+      ? `<span class="pill scan">扫频 · 槽${r.scan_slot}</span>`
+      : `<span class="pill lock">守候</span>`;
+    const hear = r.beacon_heard
+      ? '<span style="color:var(--ok);font-weight:700;">听到</span>'
+      : '<span style="color:var(--danger);">未听到</span>';
+    const rec = r.recovered ? ` <span class="pill csa-ok">恢复@${r.beat}</span>` : '';
+    const follow = r.follow_beat ? ' <span class="pill lock">跟频拍</span>' : '';
+    const nextScan = r.scan_started_next ? ' <span class="pill scan">下拍扫频</span>' : '';
+    return `<tr data-i="${i}">
+      <td>${r.beat}${rec}${follow}${nextScan}</td>
+      <td style="text-align:left;">${apCellHtml(r)}</td>
+      <td>${r.csa ? `第${r.csa.announce_beat}拍发 →${CIRCLES[r.csa.target]}` : '—'}</td>
+      <td><b style="color:var(--accent);">${CIRCLES[r.terminal_channel]}</b><br><span style="color:var(--muted);font-size:11px;">${r.terminal_channel_name}</span></td>
+      <td>${modePill}</td>
+      <td>${csaStatusPill(r)}</td>
+      <td>${hear}</td>
+      <td>${r.miss_streak} / <span style="color:var(--muted);">${r.trigger_streak}</span></td>
+      <td class="term-event">${r.event}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderTermTimeline(d) {
+  const cell = (r, lane) => {
+    let chIdx, cls = [], title = `第 ${r.beat} 拍`;
+    let marker = '';
+    if (lane === 'ap') {
+      if (r.ap_action === 'SWITCH') {
+        chIdx = r.ap_to;
+        cls.push('sw');
+        title += `｜AP 换频 ${CIRCLES[r.ap_from]}→${CIRCLES[r.ap_to]}（静默）`;
+      } else {
+        chIdx = r.ap_channel;
+        cls.push(`ch${chIdx}`);
+        title += `｜AP 在 ${r.ap_channel_name} 发信标`;
+      }
+      if (r.csa) { marker = '<i class="mk csa" title="CSA 通告">✉</i>'; title += `｜CSA→${CIRCLES[r.csa.target]}@${r.csa.switch_beat}`; }
+    } else {
+      chIdx = r.terminal_channel;
+      cls.push(`ch${chIdx}`);
+      title += `｜终端在 ${r.terminal_channel_name}（${r.terminal_mode === 'scan' ? '扫频' : '守候'}）`;
+      if (r.simulated_miss) { cls.push('sim-miss'); title += '｜模拟漏听'; }
+      if (r.recovered) { cls.push('recovered'); marker = '<i class="mk ok" title="恢复听到信标">✓</i>'; title += `｜恢复（${r.recovery_via}）`; }
+      if (r.csa_status === 'received') { marker = '<i class="mk ok" title="收到 CSA">✉✓</i>'; }
+      else if (r.csa_status === 'missed_sim') { marker = '<i class="mk no" title="模拟漏听导致 CSA 未收">✉✕</i>'; }
+      else if (r.csa_status === 'wrong_channel') { marker = '<i class="mk no" title="不在同频未收到 CSA">✉!</i>'; }
+    }
+    return `<div class="tl-cell ${cls.join(' ')}" data-beat="${r.beat}" title="${title.replace(/"/g, '&quot;')}">${
+      lane === 'ap' && r.ap_action === 'SWITCH' ? '⇄' : CIRCLES[chIdx]
+    }${marker}</div>`;
+  };
+  const ruler = Array.from({ length: TOTAL }, (_, i) =>
+    `<span data-beat="${i + 1}">${i + 1}</span>`).join('');
+  const apCells = d.rows.map(r => cell(r, 'ap')).join('');
+  const termCells = d.rows.map(r => cell(r, 'term')).join('');
+  document.getElementById('termTimeline').innerHTML = `
+    <div class="tl-grid">
+      <div class="tl-label"></div>
+      <div class="tl-ruler" style="display:contents;">${ruler}</div>
+      <div class="tl-label">AP</div>${apCells}
+      <div class="tl-label">终端</div>${termCells}
+    </div>`;
+}
+
+function renderTerminal(d) {
+  const s = d.summary;
+  document.getElementById('termPanel').hidden = false;
+  document.getElementById('tLongest').innerHTML =
+    `${s.longest_miss} <small>拍（${s.miss_beat_count} 拍未听到）</small>`;
+  document.getElementById('tRecovery').textContent =
+    s.recovery_beats.length ? '第 ' + s.recovery_beats.join('、') + ' 拍' : '全程未恢复';
+  document.getElementById('tCsa').innerHTML =
+    `${s.csa_sent} / ${s.csa_received} / <span style="color:${s.csa_missed ? 'var(--danger)' : 'var(--ok)'}">${s.csa_missed}</span>`
+    + ` <small>发/收/漏</small>`;
+  document.getElementById('tScanEp').innerHTML =
+    `${s.scan_episode_count} <small>轮</small>`;
+  const endEl = document.getElementById('tEnd');
+  const banner = document.getElementById('termEndBanner');
+  if (s.recovered_at_end) {
+    endEl.innerHTML = `<span style="color:var(--ok);">✅ 已恢复</span>`;
+    banner.className = 'end-banner good';
+    banner.innerHTML = `✅ 末拍（第 ${TOTAL} 拍）终端已在信道${CIRCLES[s.end_terminal_channel]}「${s.end_terminal_channel_name}」听到 AP 信标。`
+      + (s.recovery_beats.length ? ` 本演练共在第 ${s.recovery_beats.join('、')} 拍恢复收信。` : '');
+  } else {
+    endEl.innerHTML = `<span style="color:var(--danger);">⚠ 末拍未恢复</span>`;
+    banner.className = 'end-banner bad';
+    banner.innerHTML = `⚠ <b>末拍（第 ${TOTAL} 拍）仍未恢复：</b>终端停在信道${CIRCLES[s.end_terminal_channel]}「${s.end_terminal_channel_name}」`
+      + `（${d.rows[d.rows.length - 1].terminal_mode === 'scan' ? '仍在被动扫频' : '守候等待'}），`
+      + `截至末拍已连续漏收 ${s.end_miss_streak} 拍，最长漏收 ${s.longest_miss} 拍。请调小阈值、调整漏听拍次或检查扫频方式。`;
+  }
+  renderTermTable(d);
+  renderTermTimeline(d);
+  highlight();
+}
+
+document.getElementById('termRunBtn').addEventListener('click', runTerminal);
+
+// ---- 一键试跑场景：同时改写 AP 表单与终端参数，再走完整生成+演练 ----
+function setChannelCap(i, val) {
+  const el = document.querySelector(`[data-cap="${i}"]`);
+  if (el) el.value = val;
+}
+function setRadarBeats(i, text) {
+  const el = document.querySelector(`[data-radar="${i}"]`);
+  if (el) el.value = text;
+}
+function applyTermForm(misses, threshold, mode) {
+  document.getElementById('termMisses').value = misses;
+  document.getElementById('termThreshold').value = threshold;
+  document.getElementById('termScanMode').value = mode;
+}
+document.getElementById('presetCsaMiss').addEventListener('click', () => {
+  buildForm(DEFAULTS);
+  document.getElementById('ppb').value = 50;
+  document.getElementById('maxIdle').value = 2;
+  document.getElementById('startCh').value = 0;
+  // 起始 DFS 上限调低 => 优化安排会在 CAC 完成后主动换频，前一拍产生 CSA
+  setChannelCap(0, 25); setChannelCap(1, 60); setChannelCap(2, 25);
+  setRadarBeats(0, ''); setRadarBeats(1, '');
+  applyTermForm('3', 2, 'per_beat');  // 第 3 拍正是 CSA 发出拍：模拟漏听
+  clearErrors(); clearTermErrors();
+  run();
+});
+document.getElementById('presetRadar').addEventListener('click', () => {
+  buildForm(DEFAULTS);  // 默认雷达：信道①第6拍、信道②第14拍
+  applyTermForm('', 3, 'per_beat');
+  clearErrors(); clearTermErrors();
+  run();
+});
+document.getElementById('presetCsaOk').addEventListener('click', () => {
+  buildForm(DEFAULTS);
+  document.getElementById('ppb').value = 50;
+  document.getElementById('maxIdle').value = 2;
+  document.getElementById('startCh').value = 0;
+  setChannelCap(0, 25); setChannelCap(1, 60); setChannelCap(2, 25);
+  setRadarBeats(0, ''); setRadarBeats(1, '');
+  applyTermForm('', 3, 'per_beat');  // 不漏听：终端应在第 4 拍按时跟频、第 5 拍恢复
+  clearErrors(); clearTermErrors();
+  run();
+});
+
 buildForm(DEFAULTS);
+// 打开页面即按默认参数生成 AP 安排并叠加终端跟频演练（可随时改参数重跑）
+run();
 </script>
 </body>
 </html>
