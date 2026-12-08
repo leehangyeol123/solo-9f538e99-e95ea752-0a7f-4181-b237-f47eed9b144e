@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>单 AP DFS 换频演练台</title>
+<style>
+  :root {
+    --bg: #0f172a; --panel: #1e293b; --panel2: #273449; --line: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8; --ok: #34d399;
+    --warn: #fbbf24; --danger: #f87171; --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.5;
+  }
+  header { padding: 18px 28px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 14px; }
+  header h1 { font-size: 20px; margin: 0; }
+  header span { color: var(--muted); font-size: 13px; }
+  .layout { display: grid; grid-template-columns: 340px 1fr; gap: 18px; padding: 18px 28px; }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .panel h2 { font-size: 15px; margin: 0 0 12px; color: var(--accent); }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input[type=number], input[type=text] {
+    width: 100%; background: var(--panel2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 8px 10px; font-size: 14px;
+  }
+  input:focus { outline: none; border-color: var(--accent); }
+  .ch-card { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 8px; }
+  .ch-card .ch-title { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; }
+  .badge.dfs { background: rgba(167,139,250,.18); color: var(--purple); }
+  .badge.bak { background: rgba(251,191,36,.18); color: var(--warn); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button {
+    border: none; border-radius: 8px; padding: 10px 14px; font-size: 14px; cursor: pointer;
+    background: var(--accent); color: #082f49; font-weight: 700;
+  }
+  button.secondary { background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .errors { background: rgba(248,113,113,.12); border: 1px solid var(--danger); color: #fecaca;
+    border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-top: 12px; display: none; }
+  .errors ul { margin: 6px 0 0 18px; padding: 0; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .stat { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  .stat .v { font-size: 24px; font-weight: 800; margin-top: 2px; }
+  .stat .v small { font-size: 13px; color: var(--muted); font-weight: 400; }
+  .replay-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .replay-bar input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+  td.note { text-align: left; white-space: normal; min-width: 220px; color: var(--muted); }
+  tr.current { background: rgba(56,189,248,.12); }
+  tr.past { opacity: .55; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .pill.tx { background: rgba(52,211,153,.18); color: var(--ok); }
+  .pill.sw { background: rgba(251,191,36,.18); color: var(--warn); }
+  .pill.radar { background: rgba(248,113,113,.2); color: var(--danger); }
+  .cac-dots { display: inline-flex; gap: 3px; }
+  .cac-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); display: inline-block; }
+  .cac-dots i.on { background: var(--purple); }
+  .cac-dots i.pass { background: var(--ok); }
+  .table-wrap { max-height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .infeasible { background: rgba(248,113,113,.1); border: 1px solid var(--danger); border-radius: 10px; padding: 14px 16px; }
+  .infeasible h3 { color: var(--danger); margin: 0 0 8px; font-size: 15px; }
+  .infeasible li { margin-bottom: 6px; font-size: 13.5px; }
+  .legend { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .legend code { color: var(--accent); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📡 单 AP DFS 换频演练台</h1>
+  <span>2 条 DFS 信道（CAC 连续 3 拍）+ 1 条低带宽非 DFS 备用 · 全程 {{ total_beats }} 拍 · 遇雷达禁用 4 拍</span>
+</header>
+
+<div class="layout">
+  <!-- 配置区 -->
+  <section class="panel">
+    <h2>演练参数</h2>
+    <label>每拍扫码包数</label>
+    <input type="number" id="ppb" min="1" value="{{ default.packets_per_beat }}">
+    <label>连续停发上限（拍）</label>
+    <input type="number" id="maxIdle" min="0" value="{{ default.max_consecutive_idle }}">
+
+    <label>起始信道（须为已通过检测的 DFS）</label>
+    <select id="startCh" style="width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;">
+      <option value="0">① DFS 信道</option>
+      <option value="1">② DFS 信道</option>
+    </select>
+
+    <h2 style="margin-top:18px;">信道与每拍发包上限</h2>
+    <div id="chCards"></div>
+
+    <h2 style="margin-top:18px;">遇雷达拍次（1–{{ total_beats }}，逗号分隔）</h2>
+    <div id="radarInputs"></div>
+    <div class="hint">例：<code>6, 14</code> 表示该信道在第 6、14 拍遇雷达；留空表示全程无雷达。</div>
+
+    <div class="btn-row">
+      <button id="runBtn">▶ 生成并回放安排</button>
+      <button id="resetBtn" class="secondary">恢复默认</button>
+    </div>
+    <div class="errors" id="errors"><b>参数有误：</b><ul id="errorList"></ul></div>
+  </section>
+
+  <!-- 结果区 -->
+  <section class="panel">
+    <h2>演练结果</h2>
+    <div id="summary" class="cards" hidden>
+      <div class="stat"><div class="k">实际送达量</div><div class="v" id="sDelivered">–</div></div>
+      <div class="stat"><div class="k">总需求 / 丢失</div><div class="v" id="sLost">–</div></div>
+      <div class="stat"><div class="k">最长连续停发</div><div class="v" id="sIdle">–</div></div>
+      <div class="stat"><div class="k">换频次数</div><div class="v" id="sSwitch">–</div></div>
+    </div>
+
+    <div id="infeasible" class="infeasible" hidden>
+      <h3>⚠ 找不到合格安排，卡点如下</h3>
+      <ul id="reasonList"></ul>
+    </div>
+
+    <div id="replay" hidden>
+      <div class="replay-bar">
+        <button id="playBtn" class="secondary">⏸ 暂停</button>
+        <button id="prevBtn" class="secondary">◀</button>
+        <button id="nextBtn" class="secondary">▶|</button>
+        <input type="range" id="scrub" min="1" max="{{ total_beats }}" value="1">
+        <span id="beatLabel" style="min-width:90px;">第 1 / {{ total_beats }} 拍</span>
+        <select id="speed" style="background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px;">
+          <option value="1200">0.8x</option>
+          <option value="800" selected>1x</option>
+          <option value="400">2x</option>
+          <option value="150">5x</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>拍</th><th>动作</th><th>主射频信道</th><th>监听/CAC</th>
+              <th>需求</th><th>送达</th><th>丢失</th><th>连续停发</th><th>CAC 状态</th><th>说明</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="legend">
+        规则：换频占一拍且不发包；DFS 信道须连续 3 拍 CAC 通过才可启用；遇雷达当拍起禁用 4 拍且 CAC 作废；
+        未发出的包按丢失计；末拍须发完当拍全部包。
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const TOTAL = {{ total_beats }};
+const DEFAULTS = {{ default | tojson }};
+let steps = [];
+let cursor = 0;       // 当前回放拍（0 基）
+let timer = null;
+
+function buildForm(cfg) {
+  document.getElementById('ppb').value = cfg.packets_per_beat;
+  document.getElementById('maxIdle').value = cfg.max_consecutive_idle;
+  document.getElementById('startCh').value = cfg.start_channel;
+  const cards = document.getElementById('chCards');
+  const radar = document.getElementById('radarInputs');
+  cards.innerHTML = ''; radar.innerHTML = '';
+  cfg.channels.forEach((ch, i) => {
+    const badge = ch.is_dfs
+      ? '<span class="badge dfs">DFS · 需 CAC</span>'
+      : '<span class="badge bak">非 DFS 备用 · 低带宽</span>';
+    cards.insertAdjacentHTML('beforeend', `
+      <div class="ch-card">
+        <div class="ch-title"><span>信道 ${i + 1}：${ch.name}</span>${badge}</div>
+        <label>每拍发包上限</label>
+        <input type="number" min="0" data-cap="${i}" value="${ch.cap}">
+      </div>`);
+    if (ch.is_dfs) {
+      const beats = (cfg.radar_beats && cfg.radar_beats[i]) ? cfg.radar_beats[i].join(', ') : '';
+      radar.insertAdjacentHTML('beforeend', `
+        <label>信道 ${i + 1}「${ch.name}」遇雷达拍次</label>
+        <input type="text" data-radar="${i}" value="${beats}" placeholder="例如 6, 14">`);
+    }
+  });
+}
+
+function collectPayload() {
+  const channels = DEFAULTS.channels.map((ch, i) => ({
+    name: ch.name,
+    is_dfs: ch.is_dfs,
+    cap: parseInt(document.querySelector(`[data-cap="${i}"]`).value, 10),
+  }));
+  const radar_beats = {};
+  document.querySelectorAll('[data-radar]').forEach(el => {
+    const idx = el.dataset.radar;
+    radar_beats[idx] = el.value.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !Number.isNaN(n));
+  });
+  return {
+    packets_per_beat: parseInt(document.getElementById('ppb').value, 10),
+    max_consecutive_idle: parseInt(document.getElementById('maxIdle').value, 10),
+    start_channel: parseInt(document.getElementById('startCh').value, 10),
+    channels,
+    radar_beats,
+  };
+}
+
+function showErrors(errs) {
+  const box = document.getElementById('errors');
+  document.getElementById('errorList').innerHTML = errs.map(e => `<li>${e}</li>`).join('');
+  box.style.display = 'block';
+}
+function clearErrors() { document.getElementById('errors').style.display = 'none'; }
+
+function cacDots(progress, passedList, dfsIdx) {
+  const passed = passedList.includes(dfsIdx);
+  const n = passed ? 3 : progress;
+  let html = '<span class="cac-dots">';
+  for (let k = 0; k < 3; k++) {
+    const cls = passed ? 'pass' : (k < n ? 'on' : '');
+    html += `<i class="${cls}"></i>`;
+  }
+  return html + '</span> ' + (passed ? '已通过' : (n + '/3'));
+}
+
+function renderTable() {
+  const tb = document.getElementById('tbody');
+  tb.innerHTML = steps.map((s, i) => {
+    const act = s.switching
+      ? '<span class="pill sw">换频</span>'
+      : '<span class="pill tx">发包</span>';
+    const radar = s.radar_hit !== null && s.radar_hit !== undefined
+      ? ` <span class="pill radar">雷达!</span>` : '';
+    const mon = s.monitor === null || s.monitor === undefined
+      ? '—' : `${s.monitor_name}<br><span style="color:var(--muted)">${cacDots(s.cac_progress[s.monitor] ?? 0, s.cac_passed, s.monitor)}</span>`;
+    const cacAll = [0, 1].map(idx =>
+      `信${idx + 1}: ${cacDots(s.cac_progress[idx] ?? 0, s.cac_passed, idx)}`).join('<br>');
+    return `<tr data-i="${i}">
+      <td>${s.beat}</td>
+      <td>${act}${radar}</td>
+      <td>${s.channel_name}</td>
+      <td>${mon}</td>
+      <td>${s.demand}</td>
+      <td style="color:var(--ok);font-weight:700">${s.sent}</td>
+      <td style="color:${s.lost ? 'var(--danger)' : 'var(--muted)'}">${s.lost}</td>
+      <td>${s.stop_streak}</td>
+      <td style="text-align:left">${cacAll}</td>
+      <td class="note">${s.note}</td>
+    </tr>`;
+  }).join('');
+  highlight();
+}
+
+function highlight() {
+  document.querySelectorAll('#tbody tr').forEach((tr, i) => {
+    tr.classList.toggle('current', i === cursor);
+    tr.classList.toggle('past', i < cursor);
+  });
+  const row = document.querySelector(`#tbody tr[data-i="${cursor}"]`);
+  if (row) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  document.getElementById('scrub').value = cursor + 1;
+  document.getElementById('beatLabel').textContent = `第 ${cursor + 1} / ${TOTAL} 拍`;
+}
+
+function stopTimer() {
+  if (timer) { clearInterval(timer); timer = null; }
+  document.getElementById('playBtn').textContent = '▶ 播放';
+}
+function startTimer() {
+  stopTimer();
+  if (cursor >= TOTAL - 1) cursor = 0;
+  const speed = parseInt(document.getElementById('speed').value, 10);
+  document.getElementById('playBtn').textContent = '⏸ 暂停';
+  timer = setInterval(() => {
+    if (cursor >= TOTAL - 1) { stopTimer(); return; }
+    cursor++; highlight();
+  }, speed);
+}
+
+async function run() {
+  clearErrors();
+  stopTimer();
+  let payload;
+  try { payload = collectPayload(); }
+  catch (e) { showErrors(['表单数值不合法，请检查输入']); return; }
+  const btn = document.getElementById('runBtn');
+  btn.disabled = true;
+  try {
+    const resp = await fetch('/api/plan', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.ok) {
+      showErrors(data.errors || ['请求失败']);
+      return;
+    }
+    showResult(data.result, payload);
+  } catch (e) {
+    showErrors(['网络错误：' + e.message]);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function showResult(result, payload) {
+  document.getElementById('infeasible').hidden = result.feasible;
+  document.getElementById('replay').hidden = !result.feasible;
+  document.getElementById('summary').hidden = false;
+  if (!result.feasible) {
+    document.getElementById('reasonList').innerHTML =
+      result.reasons.map(r => `<li>${r}</li>`).join('');
+    steps = [];
+    return;
+  }
+  document.getElementById('reasonList').innerHTML = '';
+  const s = result.summary;
+  document.getElementById('sDelivered').innerHTML = `${s.delivered} <small>/ ${s.total_demand}</small>`;
+  document.getElementById('sLost').innerHTML =
+    `${s.total_lost} <small>丢失（${(100 * s.total_lost / s.total_demand).toFixed(1)}%）</small>`;
+  document.getElementById('sIdle').innerHTML = `${s.longest_idle} <small>拍</small>`;
+  document.getElementById('sSwitch').innerHTML = `${s.switch_count} <small>次</small>`;
+  steps = result.steps;
+  cursor = 0;
+  renderTable();
+  startTimer();
+}
+
+document.getElementById('runBtn').addEventListener('click', run);
+document.getElementById('resetBtn').addEventListener('click', () => { buildForm(DEFAULTS); clearErrors(); });
+document.getElementById('playBtn').addEventListener('click', () => timer ? stopTimer() : startTimer());
+document.getElementById('nextBtn').addEventListener('click', () => { stopTimer(); cursor = Math.min(TOTAL - 1, cursor + 1); highlight(); });
+document.getElementById('prevBtn').addEventListener('click', () => { stopTimer(); cursor = Math.max(0, cursor - 1); highlight(); });
+document.getElementById('scrub').addEventListener('input', e => { stopTimer(); cursor = parseInt(e.target.value, 10) - 1; highlight(); });
+document.getElementById('speed').addEventListener('change', () => { if (timer) startTimer(); });
+
+buildForm(DEFAULTS);
+</script>
+</body>
+</html>
